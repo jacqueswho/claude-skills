@@ -13,19 +13,21 @@ description: >-
   whether the existing spec (and any of its screenshots) should be updated to
   match — don't wait for the developer to bring docs up. For new specs, the
   skill scans docs/templates, asks which template fits, asks where the spec
-  should live, then walks the developer through the chosen template one heading
-  at a time. For updates, it reads the existing spec, asks which sections and
+  should live, then interviews the developer grilling-style: in rounds, asking
+  every question whose prerequisites are settled at once, each with a
+  recommended answer, and looking facts up in the codebase instead of asking.
+  For updates, it reads the existing spec, asks which sections and
   screenshots the change affects, and updates them in place. Both paths
   cross-link anything that already exists in the docs instead of duplicating
   it, and keep the navigation index wired up.
-version: 1.4.0
+version: 1.5.0
 ---
 
 # Feature Spec Author
 
 This skill turns the templates in `docs/templates/` into a finished feature
-specification under `docs/feature-specs/`, by interviewing the developer one
-section at a time — and it also keeps existing specs honest by asking to
+specification under `docs/feature-specs/`, by interviewing the developer in
+focused rounds — and it also keeps existing specs honest by asking to
 update them whenever the feature they describe changes. The goal is a spec
 that reads like the existing ones in the repo — same structure, same
 conventions, no leftover template boilerplate, and no drift from the code it
@@ -98,6 +100,50 @@ developer points you at a spec folder (or the spec path is otherwise known)
 and the conversation has no history of it, look for `context.md` before asking
 anything.
 
+## Interviewing approach
+
+Every interview in this skill — gathering requirements, filling the spec,
+documenting an update — follows the same grilling-style method, adapted from
+the `grilling` skill. The aim is a shared understanding with nothing silently
+assumed, reached in as few round-trips as possible.
+
+**Model the topic as a design tree.** Each decision branches into the
+decisions that depend on it: the screen list comes before the per-screen
+blocks, "does this endpoint exist?" comes before its signature, the template
+choice comes before any heading. The template's headings are the tree's
+skeleton; the developer's answers grow the branches.
+
+**Work in rounds over the frontier.** The *frontier* is every question whose
+prerequisites are already settled — questions you can ask without guessing at
+an answer you haven't heard. Ask the whole frontier in one message, then wait.
+After the developer answers, recompute the frontier: questions that were
+waiting on those answers now join it, and the next round goes out. Never ask a
+question that depends on an open one; park it in `context.md` under
+**Decisions in flight** until its prerequisite resolves.
+
+**Format each round.** Number the questions `Q1`, `Q2`, … Give each a bold
+title, a short body (multiple choices where that helps), and a **recommended
+answer**, marked clearly. Word every question so that a plain "yes" accepts the
+recommendation — the developer should only need to type where they disagree.
+Separate questions with a horizontal rule. Derive recommendations from
+`plan.md`, `context.md`, the existing spec, the codebase, and any common docs,
+not from guesses.
+
+**Look facts up; ask decisions.** If the repo can answer a question — whether
+an endpoint exists, what a method's signature is, which common doc covers a
+service, what the pending diff changed — look it up instead of asking. For
+anything bigger than a quick search, delegate to an Explore sub-agent with a
+fresh context so the answer comes back as a conclusion, not a pile of file
+contents. A lookup never blocks the round: ask the decisions that don't depend
+on it now, and hold only the questions downstream of it. Decisions about
+intent, behaviour, naming, and scope always go to the developer.
+
+**Know when you're done.** The interview ends when the frontier is empty and
+every branch has been visited. The developer can still answer `skip` (leave a
+short `TODO`) or `not applicable` (omit the section) to any question, so a
+round never stalls. Don't start writing beyond what's been confirmed, and
+don't call a section complete while a question in it is unanswered.
+
 ## Workflow: creating a new spec
 
 Work through these steps in order. Steps 3–6 are the heart of it.
@@ -151,9 +197,14 @@ Create `plan.md` in the spec's folder (`<spec-folder>/plan.md`, beside where
 requirement for the feature and is the context that drives the rest of the
 workflow.
 
-1. Ask the developer for the feature's requirements: goals, behaviours,
-   constraints, open design decisions, and any source files that need to be
-   created or changed. Accept rough notes and shape them into items.
+1. Grill the developer on the feature's requirements, following the
+   *Interviewing approach*. Start from whatever they've already said (rough
+   notes are fine) and walk the design tree: goals first, then the behaviours
+   and constraints that follow from them, then open design decisions and the
+   source files to create or change. Each round asks the whole frontier, with
+   a recommended answer per question drawn from the codebase and any existing
+   spec. Look up facts (existing files, endpoints, common docs) rather than
+   asking. Shape the settled answers into items.
 2. Write them as `- [ ]` checkbox items, grouped under short bold area
    headings that fit the feature (e.g. **Payload & delivery**, **Screens**,
    **Routing**). Open the file with a blockquote noting that it is temporary —
@@ -183,13 +234,16 @@ it with a blockquote noting it is temporary working memory, deleted with
 `plan.md` once the spec is complete. Keep it short and current — rewrite
 entries rather than appending a transcript. Use these sections:
 
-- **Where we left off** — the single next action: which heading or plan item
-  is in progress, and the question currently open with the developer. Always
-  overwrite this; it is the first thing read on resume.
+- **Where we left off** — the single next action: the current round (which
+  questions, by number and title, are out and unanswered), or the heading or
+  plan item in progress. Always overwrite this; it is the first thing read on
+  resume.
 - **Spec setup** — template chosen, feature name, folder path, any new section
   folder or assets filenames agreed.
 - **Decisions in flight** — points discussed but not yet concluded (options
-  weighed, leanings, things the developer wants to think about). Once settled,
+  weighed, leanings, things the developer wants to think about), plus
+  questions parked because they depend on an open one (the part of the tree
+  beyond the current frontier). Once settled,
   move the outcome into `plan.md` (or the spec) and delete the entry here.
 - **Open questions** — things to ask the developer later, including sections
   they said "skip" to.
@@ -200,42 +254,54 @@ entries rather than appending a transcript. Use these sections:
 Nothing is permanent in `context.md`: concluded items graduate to `plan.md` or
 the spec, and the file shrinks as the spec nears completion.
 
-### Step 4 — Fill in the spec, one heading at a time
+### Step 4 — Fill in the spec, in rounds
 
-Read `context.md` and `plan.md` first and use them as context: propose
-answers for each heading from the requirements rather than asking from a blank
-slate, and confirm them with the developer.
+Read `context.md` and `plan.md` first. Then run the interview as rounds over
+the template's design tree, per the *Interviewing approach*: the template's
+headings are the tree, and each round asks every question whose prerequisites
+are settled.
 
 Create the spec file on disk **before the interview begins** — write the title
 and a skeleton of the top-level headings so the file exists from the start.
-After each section is answered, **immediately update the file** with the
-developer's answer. Don't batch writes until the end; the developer should be
-able to open the file at any point and see exactly how far the spec has
-progressed. Keep `plan.md` in step: tick (`[x]`) the items each answer
-completes, and add newly discovered work and any `TODO` you leave in the spec
-as unchecked items. Keep `context.md` in step too: after each exchange, update
-**Where we left off** (and move any concluded decision out of **Decisions in
-flight** into `plan.md`/the spec) so a cleared conversation can resume from
-the file alone.
+After each round is answered, **immediately update the file** with every answer
+from it. Don't hold writes until the end; the developer should be able to open
+the file at any point and see exactly how far the spec has progressed. Keep
+`plan.md` in step: tick (`[x]`) the items each answer completes, and add newly
+discovered work and any `TODO` you leave in the spec as unchecked items. Keep
+`context.md` in step too: after each round, update **Where we left off** (the
+open question numbers) and move any concluded decision out of **Decisions in
+flight** into `plan.md`/the spec, so a cleared conversation can resume from the
+file alone.
 
-For **each** heading in order:
+For **each round**:
 
-1. Show the developer the heading and the template's guidance for it (paraphrase
-   if that's clearer), so they know exactly what belongs there.
-2. Ask what to put. Accept prose, bullet points, code — whatever the section
-   calls for. Let them say "skip" (leave a short `TODO` marker) or "not
-   applicable" (omit the section) so the interview never stalls.
-3. Write their answer into the file in place of the guidance prose, then
-   continue to the next heading.
+1. Work out the frontier: the headings (and the sub-questions within them) whose
+   prerequisites are settled. Early rounds are broad — the title, summary and
+   screen list — and later rounds fan out into the per-screen blocks that the
+   screen list unlocked.
+2. Resolve what can be looked up before asking: read the code for existing
+   endpoints and types, search `common/` for cross-link targets, read the
+   existing spec text. These become the recommended answers.
+3. Ask the frontier as one numbered round. For each question, paraphrase the
+   template's guidance for that heading so the developer knows what belongs
+   there, then give the recommended answer (for example the intro paragraph
+   drafted from `plan.md`). Prose, bullets and code are all fine as answers;
+   "yes" accepts the recommendation, `skip` leaves a short `TODO`, and `not
+   applicable` omits the section.
+4. Write all the answers into the file in place of the guidance prose, update
+   `plan.md` and `context.md`, then recompute the frontier and go again.
 
-Keep the developer oriented — tell them roughly how many sections remain so the
-interview feels bounded rather than endless.
+Keep the developer oriented — tell them roughly how many rounds or sections
+remain so the interview feels bounded rather than endless.
 
 **Repeating sections.** The `feature-screen` template's "Screens" section repeats
 per screen (Screen Description, API Interaction, Screen Arguments, Data /
-Networking, Constants, …). Ask how many screens there are and their names, then
-walk each screen through that block. Same for multiple API endpoints within a
-screen, or multiple shared widgets. Duplicate the sub-structure once per item.
+Networking, Constants, …). The screen list is an early frontier question (how
+many screens, and their names); once it's settled, every screen's block
+becomes frontier at once, so ask the per-screen questions for all screens in
+the same round rather than finishing one screen before starting the next.
+Same for multiple API endpoints within a screen, or multiple shared widgets.
+Duplicate the sub-structure once per item.
 
 **Always ask about per-screen Constants and Data classes — even with no API.**
 A screen can carry screen-specific constants (argument/parameter keys, route
@@ -248,16 +314,17 @@ skipping them just because API Interaction was N/A. Link shared types to their
 common doc; document genuinely screen-specific ones inline, or mark `TODO` if
 not yet defined.
 
-**API Interaction — check existence before documenting.** When filling in an API
-Interaction sub-section, ask the developer: "Does this endpoint already exist in
-the codebase?" Then act on the answer:
-- **Exists** — search the codebase for the API client interface and its
-  implementation, using whatever networking pattern the project already uses.
-  Read the actual method signatures and document them faithfully. Ask whether
-  the existing endpoint needs to be *updated* (new parameters, changed response
-  shape) and, if so, offer to make that change to the source file now.
+**API Interaction — check existence before documenting.** Whether an endpoint
+already exists is a fact, not a decision, so look it up rather than asking:
+search the codebase for the API client interface and its implementation, using
+whatever networking pattern the project already uses. Then act on what you
+find, putting the follow-up in the round as a question with a recommendation:
+- **Exists** — read the actual method signatures and document them faithfully.
+  Ask whether the existing endpoint needs to be *updated* (new parameters,
+  changed response shape) and, if so, offer to make that change to the source
+  file now.
 - **New** — ask whether to create the API client interface and its
-  implementation now. If yes, scaffold them in the correct location (mirror the
+  implementation now (recommend yes). If yes, scaffold them in the correct location (mirror the
   conventions of neighbouring API service files) and document the generated
   interface in the spec. Mark the implementation as not-yet-complete where
   details are still unknown.
@@ -344,18 +411,19 @@ For a `feature-screen` spec, create an empty `assets/` folder beside the
 described.
 
 **Announce the filenames up front, before writing them in.** Don't silently
-invent names — once the screens and states are known, tell the developer the
-exact filenames you intend to use (e.g. `top-up-screen.png`,
-`top-up-screen-loading.png`, `top-up-screen-error.png`) and ask whether that
-matches any naming convention they already follow. This way the placeholders line
+invent names — once the screens and states are known, put the exact filenames
+you intend to use (e.g. `top-up-screen.png`, `top-up-screen-loading.png`,
+`top-up-screen-error.png`) in the screen round as one recommended-answer
+question, and ask whether that matches any naming convention they already
+follow. This way the placeholders line
 up with the files they'll actually drop in, instead of forcing a rename later.
 Default to kebab-case `screen-name.png` and `screen-name-<state>.png`, but defer
 to whatever convention they name. For a non-screen `feature` spec, there are no
 assets.
 
 **Screenshots vs wireframes.** When covering the User Interaction & Design
-section for each screen, ask the developer: "Do you have existing screenshots for
-this screen?" If yes, note the filenames they provide and reference them in the
+section for each screen, include in the round: "Do you have existing screenshots for
+this screen?" (recommend no if `assets/` is empty). If yes, note the filenames they provide and reference them in the
 spec. If no, generate a simple ASCII wireframe in a fenced code block inside the
 spec as a visual placeholder — enough to convey the layout (title, key UI
 elements, button positions) without being a finished design. Label it clearly as
@@ -534,13 +602,17 @@ added button). Then handle each one:
 
 ### Step U4 — Prose sections
 
-Ask the developer what changed — using the diff summary from Step U2 to
-propose likely-affected headings rather than starting from a blank slate —
-then match that against the spec's existing headings (re-read them if the
-file is large or it's been a while). For each affected heading:
+Use the diff summary from Step U2 to work out which of the spec's existing
+headings the change likely affects (re-read them if the file is large or it's
+been a while), then grill the developer on them per the *Interviewing
+approach*. Ask the affected headings as one numbered round rather than one at
+a time. For each heading:
 
 - Show the current text for that section.
-- Ask what should change.
+- Propose the change as a recommended answer, drafted from the diff and the
+  code ("yes" accepts it), and ask only about what the diff can't tell you —
+  the *why*, and whether a change is user-visible. Add follow-on questions in a
+  later round if an answer unlocks them.
 - Update it in place, applying the same rules Create mode's Step 4 uses for
   this content — check whether an API already exists before documenting it,
   offer to create source files for new code, and keep doc comments in the
@@ -586,5 +658,7 @@ which screenshots, and the path to the spec.
   place for one, and it is deleted when the work is complete. Likewise, running
   discussion and "where we left off" notes belong in `context.md`, never in
   the spec; it is deleted together with `plan.md`.
-- Keep the interview conversational. The developer is the source of truth; you're
-  the scribe who knows the house style and the existing docs.
+- Rounds are batched, but keep each question short and answerable with "yes".
+  The developer is the source of truth for decisions; you're the scribe who
+  knows the house style and the existing docs, and who looks facts up rather
+  than asking for them.
